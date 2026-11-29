@@ -13,11 +13,14 @@
 <script>
 'use strict';
 
+const PLAN_IDS=['misc-practice-plan','misc-modern-music-course','misc-vocal-course','misc-beatmaking-course','misc-keys-course'];
 function showInstalledPlans(){
- const status=document.getElementById('extensionLessonStatus'),root=document.getElementById('extensionLessonItems');root.replaceChildren();let record;try{record=JSON.parse(localStorage.getItem('warlike.extensions.v1')||'{}')['misc-practice-plan']}catch{}
- if(!record?.enabled||record.schema!=='warlike.misc.practice-plan.v1'||!Array.isArray(record.data?.instruments)){status.textContent='Installe et active Practice Planner dans Extensions.';return}
+ const status=document.getElementById('extensionLessonStatus'),root=document.getElementById('extensionLessonItems');root.replaceChildren();let records={};try{const parsed=JSON.parse(localStorage.getItem('warlike.extensions.v1')||'{}');if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))records=parsed}catch{}
+ // Tous les parcours installés et activés, dans l'ordre de la liste (mêmes identifiants que extensions.html).
+ const instruments=PLAN_IDS.map(id=>records[id]).filter(record=>record?.enabled&&record.schema==='warlike.misc.practice-plan.v1'&&Array.isArray(record.data?.instruments)).flatMap(record=>record.data.instruments.slice(0,20));
+ if(!instruments.length){status.textContent='Installe et active un parcours (Practice Planner, Chant, Beatmaking, Claviers…) dans Extensions.';return}
  status.textContent='Parcours disponibles — utilise ton instrument virtuel et le laboratoire pour pratiquer.';
- for(const instrument of record.data.instruments.slice(0,20)){if(!Array.isArray(instrument.sessions))continue;const title=document.createElement('h3');title.textContent=String(instrument.name||'Instrument');root.append(title);const list=document.createElement('ul');for(const session of instrument.sessions.slice(0,25)){const item=document.createElement('li');item.textContent='Semaine '+session.week+' — '+session.focus+' · '+session.minutes+' min';list.append(item)}root.append(list)}
+ for(const instrument of instruments.slice(0,60)){if(!Array.isArray(instrument.sessions))continue;const title=document.createElement('h3');title.textContent=String(instrument.name||'Instrument');root.append(title);const list=document.createElement('ul');for(const session of instrument.sessions.slice(0,25)){const item=document.createElement('li');item.textContent='Semaine '+session.week+' — '+session.focus+' · '+session.minutes+' min';list.append(item)}root.append(list)}
 }
 window.addEventListener('storage',e=>{if(e.key==='warlike.extensions.v1')showInstalledPlans()});showInstalledPlans();
 
