@@ -2,7 +2,9 @@
 
 Une application web d'apprentissage instrumental pour l'écosystème WarLike.
 
-## Version 0.3 — académie, laboratoire et coach instrumental
+## Version 0.3.1 — académie, laboratoire et coach instrumental
+
+Corrections de la 0.3.1 : l'accordeur ne se trompe plus d'octave sur une note tenue et mesure à moins de 2 cents près ; le piano se joue avec les mêmes touches physiques en AZERTY et en QWERTY.
 
 - **Piano** : 2 octaves jouables au clic, au toucher ou au clavier, timbres synthétiques Web Audio.
 - **Guitare** : manche jouable en accordage standard E A D G B E, de la corde à vide à la 12e case.
@@ -73,6 +75,24 @@ Puis ouvrir http://localhost:8000.
 ## Déploiement Cloudflare Pages
 
 Connecter ce dépôt à Cloudflare Pages. Aucun build requis : choisir **aucune commande de build** et le répertoire de sortie **/** (racine du projet), ou utiliser un déploiement statique direct.
+
+## Vérifier une modification
+
+Node.js 22 ou plus récent, sans dépendance à installer pour les tests de base :
+
+```bash
+npm test             # scripts des pages, liens, politique de sécurité, accordeur sur notes synthétisées
+npm run headers      # à relancer après toute modification du script d'une page
+```
+
+Les pages sont aussi essayées dans un vrai navigateur, microphone simulé compris :
+
+```bash
+npm install --no-save playwright && npx playwright install chromium
+npm run test:browser
+```
+
+`_headers` envoie une Content-Security-Policy qui n'autorise que le script de chaque page, par empreinte. Après avoir modifié un script, `npm run headers` recalcule les empreintes ; un test échoue si c'est oublié.
 
 ## Limites connues
 
