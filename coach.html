@@ -49,10 +49,31 @@ function displayPitch(m,cents,frequency,origin){$('#note').textContent=noteName(
 $('#demo').onclick=()=>{if(!active){$('#exercise-status').textContent='Commence d’abord l’exercice.';return}const m=program().notes[step];tone(m,audio().currentTime+.01);displayPitch(m,0,freq(m),'Démonstration');detected(m,'Notes virtuelles')};
 function disconnectView(){const on=!!stream||!!midiAccess;$('#stop-input').disabled=!on;$('#mic-start').disabled=!!stream;$('#midi-start').disabled=!!midiAccess;$('#connection-status').textContent=[stream?'Microphone actif':null,midiAccess?'MIDI connecté':null].filter(Boolean).join(' + ')||'Aucune entrée active.'}
 let stream=null,micSource=null,analyser=null,buffer=null,frameId=null,midiAccess=null,midiPort=null,midiHandler=null;
+function detectPitch(buffer,sr){
+ let rms=0;for(const x of buffer)rms+=x*x;rms=Math.sqrt(rms/buffer.length);if(rms<.014)return null;
+ const half=Math.floor(buffer.length/2),minLag=Math.max(2,Math.floor(sr/1100)),maxLag=Math.min(Math.floor(sr/75),half);
+ // Corrélation normalisée du signal avec lui-même décalé de `lag` échantillons, calculée à la demande.
+ const known=new Map(),score=lag=>{let v=known.get(lag);if(v===undefined){let corr=0,a=0,b=0;for(let i=0;i<buffer.length-lag;i++){const x=buffer[i],y=buffer[i+lag];corr+=x*y;a+=x*x;b+=y*y}v=corr/Math.sqrt(a*b||1);known.set(lag,v)}return v};
+ // Le sommet tombe entre deux échantillons : une parabole par trois points donne sa position exacte.
+ const summit=lag=>{const left=score(lag-1),mid=score(lag),right=score(lag+1),curve=left-2*mid+right;return lag+(curve<0?Math.max(-.5,Math.min(.5,.5*(left-right)/curve)):0)};
+ let best=-1;for(let lag=minLag;lag<=maxLag;lag++)if(score(lag)>best)best=score(lag);
+ if(best<.82)return null;
+ // Une note périodique corrèle aussi bien à deux ou trois périodes : on garde le premier sommet
+ // proche du maximum, sinon l'accordeur annonce une octave trop basse.
+ let first=0;for(let lag=minLag;lag<=maxLag;lag++)if(score(lag)>=best*.97&&score(lag)>=score(lag-1)&&score(lag)>=score(lag+1)){first=lag;break}
+ if(!first)return null;
+ let period=summit(first);
+ // Puis on mesure plusieurs périodes d'un coup : l'erreur de position d'un sommet est la même à 2, 4, 8…
+ // périodes, donc elle se divise d'autant. C'est ce qui donne la justesse au cent près.
+ const around=(count)=>{const centre=Math.round(count*period);let lag=centre;for(let d=-2;d<=2;d++)if(centre+d>=2&&centre+d<=half-1&&score(centre+d)>score(lag))lag=centre+d;return summit(lag)/count};
+ for(let count=2;count*period<=half-3;count*=2)period=around(count);
+ const most=Math.floor((half-3)/period);if(most>1)period=around(most);
+ return sr/period}
+// Même détection que l'accordeur de index.html (les pages sont autonomes : garder les deux copies identiques,
+// un test le vérifie). L'ancienne recherche s'arrêtait au premier décalage sous le seuil au lieu du creux,
+// et lisait un La4 juste comme un La♯4.
 function yinPitch(samples,sampleRate){let power=0;for(let i=0;i<samples.length;i++)power+=samples[i]*samples[i];const rms=Math.sqrt(power/samples.length);$('#input-meter').value=Math.min(100,Math.round(rms*650));if(rms<.018)return null;
-const tauMin=Math.floor(sampleRate/1050),tauMax=Math.min(Math.ceil(sampleRate/75),Math.floor(samples.length/2));const dif=new Float32Array(tauMax+2);for(let tau=1;tau<=tauMax;tau++){let sum=0;for(let i=0;i<samples.length/2;i++){const v=samples[i]-samples[i+tau];sum+=v*v}dif[tau]=sum}
-let running=0,candidate=-1;for(let tau=1;tau<=tauMax;tau++){running+=dif[tau];const normalized=dif[tau]*tau/(running||1);if(tau>=tauMin&&normalized<.12){let current=tau;while(current+1<=tauMax&&dif[current+1]*(current+1)/(running+dif[current+1]||1)<normalized){current++}candidate=tau;break}}if(candidate<0)return null;
-const left=candidate>1?dif[candidate-1]:dif[candidate],mid=dif[candidate],right=candidate<tauMax?dif[candidate+1]:dif[candidate];const denom=left-2*mid+right;const correction=Math.abs(denom)>1e-9?Math.max(-.5,Math.min(.5,.5*(left-right)/denom)):0;const pitch=sampleRate/(candidate+correction);return pitch>=75&&pitch<=1050?pitch:null}
+const pitch=detectPitch(samples,sampleRate);return pitch&&pitch>=75&&pitch<=1050?pitch:null}
 let lastAnalysis=0;
 function micLoop(now){if(!stream||!analyser)return;frameId=requestAnimationFrame(micLoop);if(now-lastAnalysis<95)return;lastAnalysis=now;analyser.getFloatTimeDomainData(buffer);const f=yinPitch(buffer,audio().sampleRate);
 if(!f){silentFrames++;if(silentFrames>=2){stableMidi=null;repeatReady=true;$('#tuning').textContent='En attente d’une note stable.'}return}
